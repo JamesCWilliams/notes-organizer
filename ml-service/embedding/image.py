@@ -32,6 +32,31 @@ _model = AutoModel.from_pretrained(_model_source)
 _model.eval()
 
 
+class ImageEmbedder:
+    def __init__(self):
+        self._processor = AutoProcessor.from_pretrained(_model_source)
+        self._model = AutoModel.from_pretrained(_model_source)
+    def _package(self, out) -> dict:
+        feats = out.pooler_output if hasattr(out, 'pooler_output') else out
+        vec = feats[0]
+        vec = vec / vec.norm()
+        return {
+            'model': _MODEL_NAME, 
+            'dim': int(vec.shape[0]), 
+            'vector': vec.tolist()
+        }
+    def embed_image(self, image: Image.Image) -> dict:
+        inputs = self._processor(images=image.convert('RGB'), return_tensors='pt')
+        with torch.no_grad():
+            feats = self._model.get_image_features(**inputs)
+        return self._package(feats)
+    def embed_query(self, text: str) -> dict:
+        inputs = self._processor(text=text, return_tensors='pt', padding='max_length', truncation=True)
+        with torch.no_grad():
+            feats = self._model.get_text_features(**inputs)
+        return self._package(feats)
+
+
 def _package(out) -> dict:
     # transformers 5.x returns an output object from get_image_features /
     # get_text_features (older versions returned the pooled tensor directly);
