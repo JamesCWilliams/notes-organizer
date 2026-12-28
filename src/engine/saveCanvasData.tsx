@@ -6,15 +6,16 @@
 import { save, open } from "@tauri-apps/plugin-dialog";
 import { writeTextFile, readTextFile, mkdir } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
+import { createStroke, type Stroke } from "./types";
 
 const FILE_EXTENSION = "canvasnote";
 // Notes default into one folder so there is a fixed set to compare a canvas
 // against, rather than notes scattered wherever the dialog last pointed.
 const SAVES_DIR = __SAVES_DIR__;
-// Stamped into saved files so future format changes can be migrated on load.
-// Not yet read/checked anywhere, bump this and branch in loadCanvasData
-// when the schema actually changes.
-const FORMAT_VERSION = 2;
+// Stamped into saved files so format changes can be migrated on load.
+// Before version 3 a stroke was a bare array of points; loadCanvasData
+// converts those. Bump this and branch there when the schema changes again.
+const FORMAT_VERSION = 3;
 
 // One embedding vector plus the model that produced it. Vectors are unit
 // length and only comparable to vectors from the same model.
@@ -37,7 +38,7 @@ export interface Analysis {
 
 interface CanvasData {
   version: number;
-  strokes: number[][][];
+  strokes: Stroke[] | number[][][]; // bare point arrays before version 3
   analysis: Analysis | null;
 }
 
@@ -70,7 +71,7 @@ function formatAnalysis(analysis: Analysis | null): string {
 // but so that each header gets its own row
 export async function writeCanvasFile(
   path: string,
-  strokes: number[][][],
+  strokes: Stroke[],
   analysis: Analysis | null
 ): Promise<void> {
   const json = [
@@ -93,7 +94,7 @@ export async function ensureSavesDir(): Promise<string> {
 
 // Returns the saved file path, or null if the user cancelled the dialog.
 export async function saveCanvasData(
-  strokes: number[][][],
+  strokes: Stroke[],
 ): Promise<string | null> {
   const path = await save({
     defaultPath: await join(await ensureSavesDir(), `canvas.${FILE_EXTENSION}`),
@@ -106,7 +107,7 @@ export async function saveCanvasData(
 }
 
 // Returns the loaded strokes, or null if the user cancelled the dialog.
-export async function loadCanvasData(): Promise<number[][][] | null> {
+export async function loadCanvasData(): Promise<Stroke[] | null> {
   const path = await open({
     multiple: false,
     defaultPath: await ensureSavesDir(),
@@ -116,5 +117,7 @@ export async function loadCanvasData(): Promise<number[][][] | null> {
 
   const raw = await readTextFile(path);
   const data: CanvasData = JSON.parse(raw);
-  return data.strokes;
+  return data.strokes.map((stroke) =>
+    Array.isArray(stroke) ? createStroke(stroke) : stroke,
+  );
 }
