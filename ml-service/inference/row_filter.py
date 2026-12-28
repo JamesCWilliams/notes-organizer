@@ -30,43 +30,25 @@ between the two classes.
 
 from PIL import Image
 
-from embedding.image import embed_image, embed_query
-
-# Ranking a row's image between these two descriptions separates drawings from
-# handwriting; the score is the difference of the two cosine similarities.
-_TEXT_PROMPT = 'handwritten words'
-_DRAWING_PROMPT = 'a simple drawn shape'
-
-# Measured on the debug rows, drawings topped out at -0.0762 and handwriting
-# bottomed out at -0.0181, so this sits at the midpoint of a 0.058-wide gap.
-# Raise it to reject more aggressively, lower it to keep more transcriptions.
-_THRESHOLD = -0.047
-
-# Prompt vectors never change, so embed them once. Both towers of SigLIP share
-# one space, which is what makes this comparison meaningful at all.
-_text_vector = embed_query(_TEXT_PROMPT)['vector']
-_drawing_vector = embed_query(_DRAWING_PROMPT)['vector']
+from embedding.image import ImageEmbedder
 
 
-def _dot(a: list[float], b: list[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))
+class RowFilter:
+    def __init__(self, image_embedder=ImageEmbedder()):
+        txt_prompt = 'handwritten words'
+        draw_prompt = 'a simple drawn shape'
 
+        self.thresh = -0.047
 
-def text_score(row: Image.Image) -> float:
-    """How much more like handwriting than like a drawing this row looks.
-
-    Positive is not the decision boundary; see _THRESHOLD. Both vectors are unit
-    length, so each similarity is a cosine and the difference is bounded by 2.
-    """
-    vector = embed_image(row)['vector']
-    return _dot(vector, _text_vector) - _dot(vector, _drawing_vector)
-
-
-def looks_like_text(row: Image.Image) -> tuple[bool, float]:
-    """Returns (keep, score) for one row crop.
-
-    Rows that fail are dropped before transcription rather than after, which
-    also saves the ~700 ms TrOCR would spend inventing words for a drawing.
-    """
-    score = text_score(row)
-    return score > _THRESHOLD, score
+        self.image_embedder = image_embedder
+        self.txt_vec = self.image_embedder.embed_query(txt_prompt)['vector']
+        self.draw_vec = self.image_embedder.embed_query(draw_prompt)['vector']
+    @staticmethod
+    def _dot(a: list[float], b: list[float]) -> float:
+        return sum(x * y for x, y in zip(a, b))
+    def text_score(self, row: Image.Image) -> float:
+        vec = self.image_embedder.embed_image(row)['vector']
+        return RowFilter._dot(vec, self.txt_vec) - RowFilter._dot(vec, self.draw_vec)
+    def looks_like_text(self, row: Image.Image) -> tuple[bool, float]:
+        score = self.text_score(row)
+        return score > self.thresh, score
