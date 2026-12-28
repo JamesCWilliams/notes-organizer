@@ -21,6 +21,18 @@ print(f'Loading MiniLM from {_model_source}...', flush=True)
 _model = SentenceTransformer(_model_source, device='cpu')
 
 
+class TextEmbedder:
+    def __init__(self):
+        self._model = SentenceTransformer(_model_source, device='cpu')
+    def embed(self, text: str) -> dict:
+        vec = self._model.encode(text, normalize_embeddings=True)
+        return {
+            'model': _MODEL_NAME,
+            'dim': len(vec),
+            'vector': vec.tolist()
+        }
+
+
 def embed_text(text: str) -> dict:
     """Embed a transcription (or a search query) as a unit-length vector.
 
