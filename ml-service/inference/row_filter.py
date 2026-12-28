@@ -34,10 +34,14 @@ from embedding.image import ImageEmbedder
 
 
 class RowFilter:
-    def __init__(self, image_embedder=ImageEmbedder()):
+    def __init__(self, image_embedder: ImageEmbedder):
         txt_prompt = 'handwritten words'
         draw_prompt = 'a simple drawn shape'
 
+        # Measured on the debug rows, drawings topped out at -0.0762 and
+        # handwriting bottomed out at -0.0181, so this sits at the midpoint of a
+        # 0.058-wide gap. Raise it to reject more aggressively, lower it to keep
+        # more transcriptions.
         self.thresh = -0.047
 
         self.image_embedder = image_embedder

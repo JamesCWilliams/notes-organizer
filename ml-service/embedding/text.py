@@ -21,6 +21,7 @@ _model_source = str(_LOCAL_MODEL_DIR) if _LOCAL_MODEL_DIR.exists() else _MODEL_N
 
 class TextEmbedder:
     def __init__(self):
+        print(f'Loading MiniLM from {_model_source}...', flush=True)
         self._model = SentenceTransformer(_model_source, device='cpu')
     def embed(self, text: str) -> dict:
         vec = self._model.encode(text, normalize_embeddings=True)
